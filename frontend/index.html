@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Explore - Peerfolio</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-content">
+      <a href="index.html" class="logo">
+        <img src="assets/logo.png" alt="Peerfolio" height="32">
+      </a>
+      <nav class="nav">
+        <a href="login.html" class="btn btn-primary btn-small">Log in</a>
+        <a href="register.html" class="btn btn-secondary btn-small">Register</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1>Explore Projects</h1>
+      <p>Discover and give feedback on student projects</p>
+    </div>
+
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="Search projects...">
+      <select id="categoryFilter">
+        <option value="">All categories</option>
+        <option value="web">Web Development</option>
+        <option value="mobile">Mobile App</option>
+        <option value="data">Data Science</option>
+        <option value="ml">Machine Learning</option>
+        <option value="game">Game Development</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+
+    <div id="projectsList" class="projects-grid"></div>
+  </main>
+
+  <script>
+    // Set to false to use real API when backend is ready
+    const USE_MOCK_DATA = true;
+
+    const mockProjects = [
+      {
+        id: 1,
+        title: 'E-Commerce Dashboard',
+        description: 'A responsive dashboard for managing online store inventory, orders, and customer analytics. Built with React and Chart.js for visualizations.',
+        author_name: 'Alex Kim',
+        category: 'web',
+        feedback_count: 5
+      },
+      {
+        id: 2,
+        title: 'Fitness Tracker App',
+        description: 'Mobile application for tracking workouts, calories, and progress over time. Features include custom workout plans and social sharing.',
+        author_name: 'Maria Garcia',
+        category: 'mobile',
+        feedback_count: 3
+      },
+      {
+        id: 3,
+        title: 'Sentiment Analysis Tool',
+        description: 'Machine learning model that analyzes customer reviews and predicts sentiment. Trained on 50k reviews with 89% accuracy.',
+        author_name: 'John Smith',
+        category: 'ml',
+        feedback_count: 8
+      },
+      {
+        id: 4,
+        title: 'University Course Scheduler',
+        description: 'An algorithm that generates optimal course schedules based on student preferences, prerequisites, and time constraints. Python backend with Flask API.',
+        author_name: 'Emma Wilson',
+        category: 'web',
+        feedback_count: 2
+      },
+      {
+        id: 5,
+        title: '2D Platformer Game',
+        description: 'A retro-style platformer with custom physics engine, multiple levels, and a level editor. Built with Unity and C#.',
+        author_name: 'David Chen',
+        category: 'game',
+        feedback_count: 12
+      },
+      {
+        id: 6,
+        title: 'COVID Data Visualization',
+        description: 'Interactive dashboard showing pandemic statistics by country with time-series charts and geographical maps. Data from public health APIs.',
+        author_name: 'Sara Ahmed',
+        category: 'data',
+        feedback_count: 6
+      }
+    ];
+
+    const projectsList = document.getElementById('projectsList');
+    const searchInput = document.getElementById('searchInput');
+    const categoryFilter = document.getElementById('categoryFilter');
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function renderProjects(projects) {
+      if (!projects || projects.length === 0) {
+        projectsList.innerHTML = `
+          <div class="empty-state">
+            <h2>No projects found</h2>
+            <p>Be the first to share your work!</p>
+          </div>
+        `;
+        return;
+      }
+
+      projectsList.innerHTML = projects.map(p => `
+        <div class="card">
+          <h2 class="card-title"><a href="project.html?id=${p.id}">${escapeHtml(p.title)}</a></h2>
+          <div class="card-meta">
+            by ${escapeHtml(p.author_name)} · ${p.category || 'Uncategorized'} · ${p.feedback_count || 0} comments
+          </div>
+          <p class="card-description">${escapeHtml(p.description)}</p>
+          <a href="project.html?id=${p.id}" class="btn btn-secondary btn-small">View Project</a>
+        </div>
+      `).join('');
+    }
+
+    function showLoading() {
+      projectsList.innerHTML = '<div class="loading">Loading...</div>';
+    }
+
+    function showError(message) {
+      projectsList.innerHTML = `
+        <div class="empty-state">
+          <h2>Error</h2>
+          <p>${escapeHtml(message)}</p>
+        </div>
+      `;
+    }
+
+    async function loadProjects() {
+      showLoading();
+
+      if (USE_MOCK_DATA) {
+        // Simulate network delay
+        await new Promise(r => setTimeout(r, 300));
+        
+        let filtered = mockProjects;
+        
+        if (searchInput.value) {
+          const query = searchInput.value.toLowerCase();
+          filtered = filtered.filter(p => 
+            p.title.toLowerCase().includes(query) || 
+            p.description.toLowerCase().includes(query)
+          );
+        }
+        
+        if (categoryFilter.value) {
+          filtered = filtered.filter(p => p.category === categoryFilter.value);
+        }
+        
+        renderProjects(filtered);
+      } else {
+        // Real API call - will work when backend is ready
+        try {
+          const params = new URLSearchParams();
+          if (searchInput.value) params.append('search', searchInput.value);
+          if (categoryFilter.value) params.append('category', categoryFilter.value);
+          
+          const url = '/api/projects' + (params.toString() ? '?' + params.toString() : '');
+          const response = await fetch(url);
+          
+          if (!response.ok) throw new Error('Failed to load projects');
+          
+          const projects = await response.json();
+          renderProjects(projects);
+        } catch (err) {
+          showError(err.message);
+        }
+      }
+    }
+
+    searchInput.addEventListener('input', () => {
+      clearTimeout(window.searchTimeout);
+      window.searchTimeout = setTimeout(loadProjects, 300);
+    });
+
+    categoryFilter.addEventListener('change', loadProjects);
+
+    loadProjects();
+  </script>
+</body>
+</html>

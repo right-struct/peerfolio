@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project - Peerfolio</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-content">
+      <a href="index.html" class="logo">
+        <img src="assets/logo.png" alt="Peerfolio" height="32">
+      </a>
+      <nav class="nav" id="nav"></nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="projectDetail" class="project-detail"></div>
+    
+    <div class="feedback-section">
+      <div class="feedback-section-header">Feedback</div>
+      <div id="feedbackForm" class="feedback-form" style="display: none;">
+        <form id="addFeedbackForm">
+          <div class="form-group">
+            <label for="content">Add your feedback</label>
+            <textarea id="content" name="content" required minlength="1" maxlength="1000"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Post Feedback</button>
+        </form>
+      </div>
+      <div id="feedbackList"></div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { getCurrentUser, logout, isLoggedIn } from './js/auth.js';
+    import { getProject, deleteProject } from './js/projects.js';
+    import { getFeedback, addFeedback, updateFeedback, deleteFeedback, markAddressed } from './js/feedback.js';
+    import { showLoading, showError, formatDate, showMessage, setButtonLoading } from './js/ui.js';
+
+    const nav = document.getElementById('nav');
+    const projectDetail = document.getElementById('projectDetail');
+    const feedbackList = document.getElementById('feedbackList');
+    const feedbackFormContainer = document.getElementById('feedbackForm');
+    const addFeedbackForm = document.getElementById('addFeedbackForm');
+
+    const params = new URLSearchParams(window.location.search);
+    const projectId = params.get('id');
+
+    if (!projectId) {
+      window.location.href = 'index.html';
+    }
+
+    let currentUser = null;
+    let projectOwner = null;
+
+    async function renderNav() {
+      currentUser = await getCurrentUser();
+      if (currentUser) {
+        nav.innerHTML = `
+          <a href="index.html">Explore</a>
+          <a href="my-projects.html">My Projects</a>
+          <span>Hi, ${currentUser.name}</span>
+          <button class="btn btn-secondary btn-small" id="logoutBtn">Logout</button>
+        `;
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+      } else {
+        nav.innerHTML = `
+          <a href="login.html" class="btn btn-primary btn-small">Log in</a>
+          <a href="register.html" class="btn btn-secondary btn-small">Register</a>
+        `;
+      }
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function renderProject(project) {
+      projectOwner = project.owner_id;
+      const isOwner = currentUser && currentUser.id === project.owner_id;
+
+      projectDetail.innerHTML = `
+        <h1>${escapeHtml(project.title)}</h1>
+        <div class="project-meta">
+          by ${escapeHtml(project.author_name)} &middot; ${project.category || 'Uncategorized'} &middot; ${formatDate(project.created_at)}
+        </div>
+        <p class="project-description">${escapeHtml(project.description)}</p>
+        <a href="${escapeHtml(project.project_url)}" target="_blank" rel="noopener noreferrer" class="project-link">
+          View Project &rarr;
+        </a>
+        ${isOwner ? `
+          <div style="margin-top: 1rem;">
+            <a href="project-form.html?id=${project.id}" class="btn btn-secondary btn-small">Edit</a>
+            <button class="btn btn-danger btn-small" id="deleteProjectBtn">Delete</button>
+          </div>
+        ` : ''}
+      `;
+
+      if (isOwner) {
+        document.getElementById('deleteProjectBtn').addEventListener('click', async () => {
+          if (!confirm('Delete this project? This cannot be undone.')) return;
+          try {
+            await deleteProject(projectId);
+            window.location.href = 'my-projects.html';
+          } catch (err) {
+            alert(err.message);
+          }
+        });
+      }
+    }
+
+    async function renderFeedback(feedback) {
+      if (!feedback || feedback.length === 0) {
+        feedbackList.innerHTML = '<div class="empty-state" style="padding: 2rem;"><p>No feedback yet. Be the first to comment!</p></div>';
+        return;
+      }
+
+      feedbackList.innerHTML = feedback.map(f => {
+        const isAuthor = currentUser && currentUser.id === f.author_id;
+        const isProjectOwner = currentUser && currentUser.id === projectOwner;
+
+        return `
+          <div class="feedback-item" data-id="${f.id}">
+            <div class="feedback-header">
+              <span class="feedback-author">${escapeHtml(f.author_name)}</span>
+              <span class="feedback-date">${formatDate(f.created_at)}</span>
+            </div>
+            <div class="feedback-content" id="content-${f.id}">${escapeHtml(f.content)}</div>
+            <span class="feedback-status ${f.is_addressed ? 'status-addressed' : 'status-open'}">
+              ${f.is_addressed ? 'Addressed' : 'Open'}
+            </span>
+            <div class="feedback-actions">
+              ${isAuthor && !f.is_addressed ? `
+                <button class="btn btn-secondary btn-small" data-action="edit" data-id="${f.id}">Edit</button>
+                <button class="btn btn-danger btn-small" data-action="delete" data-id="${f.id}">Delete</button>
+              ` : ''}
+              ${isProjectOwner && !f.is_addressed ? `
+                <button class="btn btn-primary btn-small" data-action="address" data-id="${f.id}">Mark as Addressed</button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      feedbackList.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', handleFeedbackAction);
+      });
+    }
+
+    async function handleFeedbackAction(e) {
+      const action = e.target.dataset.action;
+      const id = e.target.dataset.id;
+
+      if (action === 'delete') {
+        if (!confirm('Delete this feedback?')) return;
+        try {
+          await deleteFeedback(id);
+          loadFeedback();
+        } catch (err) {
+          alert(err.message);
+        }
+      } else if (action === 'address') {
+        try {
+          await markAddressed(id);
+          loadFeedback();
+        } catch (err) {
+          alert(err.message);
+        }
+      } else if (action === 'edit') {
+        const contentEl = document.getElementById(`content-${id}`);
+        const currentContent = contentEl.textContent;
+        const newContent = prompt('Edit feedback:', currentContent);
+        if (newContent && newContent.trim() && newContent !== currentContent) {
+          try {
+            await updateFeedback(id, newContent.trim());
+            loadFeedback();
+          } catch (err) {
+            alert(err.message);
+          }
+        }
+      }
+    }
+
+    async function loadProject() {
+      showLoading(projectDetail);
+      try {
+        const project = await getProject(projectId);
+        renderProject(project);
+      } catch (err) {
+        showError(projectDetail, err.message);
+      }
+    }
+
+    async function loadFeedback() {
+      showLoading(feedbackList);
+      try {
+        const feedback = await getFeedback(projectId);
+        renderFeedback(feedback);
+      } catch (err) {
+        showError(feedbackList, err.message);
+      }
+    }
+
+    addFeedbackForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const content = addFeedbackForm.content.value.trim();
+      if (!content) return;
+
+      const btn = addFeedbackForm.querySelector('button[type="submit"]');
+      setButtonLoading(btn, true);
+
+      try {
+        await addFeedback(projectId, content);
+        addFeedbackForm.content.value = '';
+        loadFeedback();
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    await renderNav();
+    await loadProject();
+    await loadFeedback();
+
+    if (isLoggedIn()) {
+      feedbackFormContainer.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

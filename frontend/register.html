@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register - Peerfolio</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-content">
+      <a href="index.html" class="logo">
+        <img src="assets/logo.png" alt="Peerfolio" height="32">
+      </a>
+    </div>
+  </header>
+  
+  <div class="auth-container">
+    <h1>Create account</h1>
+    <p>Start sharing your projects and getting feedback</p>
+    
+    <form id="registerForm">
+      <div class="form-group">
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" required autocomplete="name">
+      </div>
+      
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required autocomplete="email">
+      </div>
+      
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required autocomplete="new-password" minlength="6">
+      </div>
+      
+      <button type="submit" class="btn btn-primary" style="width: 100%;">Register</button>
+    </form>
+    
+    <p class="auth-link">Already have an account? <a href="login.html">Log in</a></p>
+  </div>
+
+  <script type="module">
+    import { register, login } from './js/auth.js';
+    import { showMessage, clearErrors, showFieldError, setButtonLoading, clearMessage } from './js/ui.js';
+
+    const form = document.getElementById('registerForm');
+    const container = document.querySelector('.auth-container');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearErrors(form);
+      clearMessage(container);
+
+      const name = form.name.value.trim();
+      const email = form.email.value.trim();
+      const password = form.password.value;
+
+      let hasError = false;
+      if (name.length < 2) {
+        showFieldError(form.name, 'Name must be at least 2 characters');
+        hasError = true;
+      }
+      if (password.length < 6) {
+        showFieldError(form.password, 'Password must be at least 6 characters');
+        hasError = true;
+      }
+      if (hasError) return;
+
+      const btn = form.querySelector('button[type="submit"]');
+      setButtonLoading(btn, true);
+
+      try {
+        await register(name, email, password);
+        await login(email, password);
+        window.location.href = 'index.html';
+      } catch (err) {
+        showMessage(container, err.message);
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+  </script>
+</body>
+</html>

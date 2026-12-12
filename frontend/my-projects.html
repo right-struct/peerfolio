@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Projects - Peerfolio</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-content">
+      <a href="index.html" class="logo">
+        <img src="assets/logo.png" alt="Peerfolio" height="32">
+      </a>
+      <nav class="nav" id="nav"></nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <h1>My Projects</h1>
+        <p>Manage your portfolio</p>
+      </div>
+      <a href="project-form.html" class="btn btn-primary">New Project</a>
+    </div>
+
+    <div id="projectsList"></div>
+  </main>
+
+  <script type="module">
+    import { getCurrentUser, logout, isLoggedIn } from './js/auth.js';
+    import { getMyProjects, deleteProject } from './js/projects.js';
+    import { showLoading, showEmpty, showError, formatDate } from './js/ui.js';
+
+    const nav = document.getElementById('nav');
+    const projectsList = document.getElementById('projectsList');
+
+    if (!isLoggedIn()) {
+      window.location.href = 'login.html';
+    }
+
+    async function renderNav() {
+      const user = await getCurrentUser();
+      if (user) {
+        nav.innerHTML = `
+          <a href="index.html">Explore</a>
+          <span>Hi, ${user.name}</span>
+          <button class="btn btn-secondary btn-small" id="logoutBtn">Logout</button>
+        `;
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+      }
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function renderProjects(projects) {
+      if (!projects || projects.length === 0) {
+        showEmpty(projectsList, 'No projects yet', 'Create your first project to start getting feedback');
+        return;
+      }
+
+      projectsList.innerHTML = projects.map(p => `
+        <div class="card">
+          <h2 class="card-title">${escapeHtml(p.title)}</h2>
+          <div class="card-meta">
+            ${p.category || 'Uncategorized'} &middot; ${p.feedback_count || 0} comments &middot; Updated ${formatDate(p.updated_at)}
+          </div>
+          <p class="card-description">${escapeHtml(p.description?.slice(0, 200))}${p.description?.length > 200 ? '...' : ''}</p>
+          <div class="card-actions">
+            <a href="project.html?id=${p.id}" class="btn btn-secondary btn-small">View</a>
+            <a href="project-form.html?id=${p.id}" class="btn btn-secondary btn-small">Edit</a>
+            <button class="btn btn-danger btn-small" data-id="${p.id}" data-title="${escapeHtml(p.title)}">Delete</button>
+          </div>
+        </div>
+      `).join('');
+
+      projectsList.querySelectorAll('button[data-id]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm(`Delete "${btn.dataset.title}"? This cannot be undone.`)) return;
+          
+          try {
+            await deleteProject(btn.dataset.id);
+            loadProjects();
+          } catch (err) {
+            alert(err.message);
+          }
+        });
+      });
+    }
+
+    async function loadProjects() {
+      showLoading(projectsList);
+      try {
+        const projects = await getMyProjects();
+        renderProjects(projects);
+      } catch (err) {
+        showError(projectsList, err.message);
+      }
+    }
+
+    renderNav();
+    loadProjects();
+  </script>
+</body>
+</html>
